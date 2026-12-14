@@ -72,3 +72,7 @@ Files are created with `umask 027`, so other users on the box can't read them.
 - Only sessions still in the local logs are found. Once logs rotate off the box, older sessions are gone; check your syslog server or SIEM for those.
 - Only searches this BIG-IP. In an HA pair or a cluster, run it on each unit.
 - Client IP is taken from the first IP found in the session's log lines or variables; it may be missing for sessions that failed early.
+
+## Documentation
+
+A full HTML documentation page is in [`docs/index.html`](docs/index.html). Download it and open it in a browser.

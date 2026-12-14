@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>f5-apm-session-report — Documentation</title>
+<style>
+  :root {
+    --fg: #1f2328; --muted: #59636e; --bg: #ffffff; --panel: #f6f8fa;
+    --border: #d1d9e0; --accent: #1f3864; --warn-bg: #fff8e6; --warn-border: #e0b84c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #e6edf3; --muted: #9198a1; --bg: #0d1117; --panel: #161b22;
+      --border: #30363d; --accent: #79a6ff; --warn-bg: #2b2310; --warn-border: #8a6d1f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.6 -apple-system, "Segoe UI", Calibri, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 24px 64px; }
+  header { border-bottom: 2px solid var(--accent); padding-bottom: 16px; margin-bottom: 8px; }
+  h1 { margin: 0 0 4px; font-size: 2rem; color: var(--accent); }
+  .tagline { margin: 0; color: var(--muted); }
+  nav { margin: 16px 0 8px; font-size: 0.95rem; }
+  nav a { margin-right: 14px; white-space: nowrap; }
+  h2 { margin-top: 40px; font-size: 1.35rem; color: var(--accent);
+       border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  a { color: var(--accent); }
+  code { font-family: Consolas, "SFMono-Regular", Menlo, monospace; font-size: 0.9em;
+         background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
+  pre { background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+        padding: 14px 16px; overflow-x: auto; line-height: 1.45; }
+  pre code { background: none; border: 0; padding: 0; font-size: 0.88em; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--border); }
+  th { background: var(--panel); }
+  td:first-child { white-space: nowrap; }
+  .note { background: var(--warn-bg); border-left: 4px solid var(--warn-border);
+          padding: 10px 14px; border-radius: 4px; margin: 16px 0; }
+  ol li, ul li { margin-bottom: 6px; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 0.85rem;
+           border-top: 1px solid var(--border); padding-top: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>f5-apm-session-report</h1>
+  <p class="tagline">Find every F5 BIG-IP APM (remote access / VPN) session for an Active Directory user, past and current, and save the details per session.</p>
+</header>
+
+<nav>
+  <a href="#overview">Overview</a>
+  <a href="#requirements">Requirements</a>
+  <a href="#install">Install</a>
+  <a href="#usage">Usage</a>
+  <a href="#output">Output</a>
+  <a href="#how">How it works</a>
+  <a href="#limits">Limits</a>
+  <a href="#exit">Exit codes</a>
+</nav>
+
+<h2 id="overview">Overview</h2>
+<p>Use this script to answer questions like <em>"when did this user connect, from where, and what happened in the session?"</em> It searches the BIG-IP's APM logs and session database for one user and writes a folder per session with the matching log lines, plus a one-page summary.</p>
+
+<h2 id="requirements">Requirements</h2>
+<ul>
+  <li>F5 BIG-IP with APM. Run it from the BIG-IP's <strong>bash</strong> shell, not <code>tmsh</code>.</li>
+  <li>Root, or a user that can read <code>/var/log</code> and run <code>sessiondump</code>.</li>
+  <li><code>zgrep</code> (required; standard on BIG-IP).</li>
+  <li><code>sessiondump</code> and <code>tmsh</code> for active sessions. Without <code>sessiondump</code>, only past sessions are reported.</li>
+</ul>
+
+<h2 id="install">Install</h2>
+<p>Copy the script to the BIG-IP and make it executable:</p>
+<pre><code>scp f5-apm-session-report.sh root@&lt;bigip&gt;:/shared/scripts/
+ssh root@&lt;bigip&gt;
+chmod 750 /shared/scripts/f5-apm-session-report.sh</code></pre>
+<div class="note">
+  <strong>Edited on Windows?</strong> Strip Windows line endings before running, or bash will fail with odd errors:
+  <pre><code>sed -i 's/\r$//' /shared/scripts/f5-apm-session-report.sh</code></pre>
+</div>
+
+<h2 id="usage">Usage</h2>
+<pre><code>./f5-apm-session-report.sh &lt;AD_USERNAME&gt;</code></pre>
+<p><code>jdoe</code>, <code>CORP\jdoe</code> and <code>jdoe@corp.example.com</code> all work: the domain is stripped and the name is lower-cased. In bash, quote a name with a backslash: <code>'CORP\jdoe'</code>.</p>
+<p>Example run (illustrative output):</p>
+<pre><code># ./f5-apm-session-report.sh 'CORP\jdoe'
+Searching logs for user 'jdoe'...
+Found 3 session(s). Writing reports to /shared/session-reports/jdoe
+  1a2b3c4d  ended  (412 lines)
+  5e6f7a8b  ended  (388 lines)
+  9c0d1e2f  ACTIVE  (97 lines)
+
+Done. Summary: /shared/session-reports/jdoe/summary.txt</code></pre>
+
+<h2 id="output">Output</h2>
+<p>Everything is written under <code>/shared/session-reports/&lt;userid&gt;/</code>:</p>
+<table>
+  <thead><tr><th>File</th><th>Contents</th></tr></thead>
+  <tbody>
+    <tr><td><code>summary.txt</code></td><td>One line per session: session ID, state (ACTIVE or ended), first seen, last seen, client IP.</td></tr>
+    <tr><td><code>&lt;sessionid&gt;/apm.log.txt</code></td><td>Every APM log line for the session, oldest first.</td></tr>
+    <tr><td><code>&lt;sessionid&gt;/session-info.txt</code></td><td>Session summary: user, state, first and last seen, client IP, line count.</td></tr>
+    <tr><td><code>&lt;sessionid&gt;/session-variables.txt</code></td><td>Active sessions only: all session variables from <code>sessiondump</code>.</td></tr>
+    <tr><td><code>&lt;sessionid&gt;/access-info.txt</code></td><td>Active sessions only: output of <code>tmsh show apm access-info &lt;sessionid&gt;</code>.</td></tr>
+  </tbody>
+</table>
+<p>Files are created with <code>umask 027</code>, so other users on the box can't read them.</p>
+<p>Example <code>summary.txt</code> (illustrative):</p>
+<pre><code>APM session report
+User      : jdoe
+Host      : bigip01.corp.example.com
+Generated : 2026-12-14 09:30:11 CST
+
+SESSION    STATE    FIRST SEEN           LAST SEEN            CLIENT IP
+1a2b3c4d   ended    Dec 12 08:01:44      Dec 12 17:05:10      203.0.113.25
+5e6f7a8b   ended    Dec 13 07:58:02      Dec 13 16:40:31      203.0.113.25
+9c0d1e2f   ACTIVE   Dec 14 08:12:19      Dec 14 09:29:57      198.51.100.7</code></pre>
+
+<h2 id="how">How it works</h2>
+<ol>
+  <li><strong>Past sessions.</strong> Searches <code>/var/log/apm*</code>, including rotated <code>.gz</code> archives (oldest first), for lines that log the user name, such as <code>Username 'jdoe'</code> or <code>session.logon.last.username</code>, and takes the 8-character hex session ID from each.</li>
+  <li><strong>Current sessions.</strong> Reads the session database with <code>sessiondump --allkeys</code> and finds sessions whose <code>session.logon.last.username</code> matches. A line looks like <code>5a3f1b2c.session.logon.last.username 4 jdoe</code>.</li>
+  <li><strong>Per session.</strong> For each session ID found, collects every APM log line containing it, works out the first and last timestamps and the client IP, and writes the files above. Active sessions also get their session variables and <code>tmsh</code> access info.</li>
+</ol>
+<p>The user-name match is exact: <code>jdoe</code> does not match <code>jdoe2</code> or <code>jdoe.admin</code>.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+  <li>Only sessions still in the local logs are found. Once logs rotate off the box, older sessions are gone; check your syslog server or SIEM for those.</li>
+  <li>Only searches this BIG-IP. In an HA pair or a cluster, run it on each unit.</li>
+  <li>First and last seen are syslog timestamps, which have no year. Logs that span New Year can't be told apart by date alone.</li>
+  <li>Client IP is a best guess (the first IP found in the session's log lines or variables) and may be missing for sessions that failed early.</li>
+  <li>Session log lines are matched on the session ID anywhere in the line; very occasionally an unrelated line containing the same 8 characters may be included.</li>
+</ul>
+
+<h2 id="exit">Exit codes</h2>
+<table>
+  <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>0</code></td><td>Report written, or no sessions found for the user (a <code>summary.txt</code> saying so is still written).</td></tr>
+    <tr><td><code>1</code></td><td>Bad arguments, invalid user name, <code>zgrep</code> missing, output folder not writable, or no APM logs in <code>/var/log</code>.</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  f5-apm-session-report · version 1.0 · Christopher Hull
+</footer>
+
+</div>
+</body>
+</html>
